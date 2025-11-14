@@ -6,6 +6,9 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+//PONER LOS catch (error) CORRECTAMENTE
+
+
 //CORRECTA
 mongoose.connect('mongodb+srv://alvarod_db_user:djB9u4FbJXd4wdLI@clusterrestaurante.eef3ovc.mongodb.net/restaurante?appName=ClusterRestaurante')
   .then(() => console.log('Conectado a MongoDB Atlas'))
@@ -13,10 +16,10 @@ mongoose.connect('mongodb+srv://alvarod_db_user:djB9u4FbJXd4wdLI@clusterrestaura
 //CORRECTA
 
 //mesa
-const mesaSchema = new mongoose.Schema({
-  numero: Number,
-  clientes: Array
-}, { collection: 'mesas' });
+//const mesaSchema = new mongoose.Schema({
+//  numero: Number,
+//  clientes: Array
+//}, { collection: 'mesas' });
 
 //pedidos
 const pedidoSchema = new mongoose.Schema({
@@ -24,8 +27,8 @@ const pedidoSchema = new mongoose.Schema({
   precio: Number
 }, { collection: 'pedidos' });
 //Mesa con array clientes, clientes con array pedidos
-const Mesa = mongoose.model('Mesa', mesaSchema);
-const Pedido = mongoose.model('Pedido', pedidoSchema);
+//const Mesa = mongoose.model('Mesa', mesaSchema);
+//const Pedido = mongoose.model('Pedido', pedidoSchema);
 //CREAR CLIENTE AGREGADO A MESA
 const clienteSchema = new mongoose.Schema({
   numeroCliente: Number,
@@ -100,7 +103,7 @@ const mesa = await Mesa.findById(mesaId);
     if (!mesa) return res.status(404).json({ error: 'Error con la mesa' });
 //ENVIAR ERROR DESDE LA APP MOVIL!!!
 //COMPROBAR SI HAY 4 PERSONAS EN ELLA
-if(mesa.clientes.length>=4) return res.status(500).json({ error: 'Mesa ocupada' }
+if(mesa.clientes.length>=4) return res.status(500).json({ error: 'Mesa ocupada'});
 
 const numeroCliente = mesa.clientes.length + 1;
 //nuevo
@@ -115,7 +118,10 @@ const numeroCliente = mesa.clientes.length + 1;
     const clienteGuardado = await nuevoCliente.save();
     mesa.clientes.push(clienteGuardado._id);
     mesa.estado = 'ocupada';
-    await mesa.save();
+    await mesa.save()
+    } catch (error) {
+        res.status(500).json({ error: 'Error al añadir cliente' });
+      }});
 //AWAIT EN LOS SAVE
 
 
@@ -136,15 +142,18 @@ const cliente = await Cliente.findById(req.params.id);
         precio: plato.precio,
         nombre: plato.nombre
       });
-    }
+}
 
 //Buscar otro metodo
 cliente.totalPedidos = cliente.pedidos.reduce((total, pedido) => {
       return total + (pedido.precio * pedido.cantidad);
     }, 0);
-    await cliente.save();
+   // await cliente.save();
     const clienteActualizado = await Cliente.findById(req.params.id).populate('pedidos.plato');
     res.json(clienteActualizado);
+} catch (error) {
+        res.status(500).json({ error: 'Error al añadir cliente' });
+      }});
 
 //ELIMINAR PLATO
 
@@ -154,7 +163,7 @@ cliente.totalPedidos = cliente.pedidos.reduce((total, pedido) => {
 
 //CAMBIAR A SERVIDO
 
-//REINICIAR TODO
+//REINICIARTODO
 
 
 
