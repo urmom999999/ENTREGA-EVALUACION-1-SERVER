@@ -248,7 +248,7 @@ app.delete('/clientes/:id', async (req, res) => {
     const mesa = await Mesa.findById(cliente.mesaId);
     if (mesa) {
       mesa.clientes = mesa.clientes.filter(clienteId => clienteId.toString() !== req.params.id);
-      //actualizar estado mesa
+      //
       if (mesa.clientes.length === 0) {
         mesa.estado = 'libre';
       }
