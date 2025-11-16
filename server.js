@@ -101,9 +101,13 @@ app.get('/clientes', async (req, res) => {
 app.post('/clientes', async (req, res) => {
   try {
     const { mesaId } = req.body;
-
-    const mesa = await Mesa.findById(mesaId);
-    if (!mesa) return res.status(404).json({ error: 'Error con la mesa' });
+     if (!mesaId) {
+          return res.status(400).json({ error: 'mesaId es requerido' });
+        }
+     const mesa = await Mesa.findById(mesaId);
+        if (!mesa) {
+          return res.status(404).json({ error: 'Mesa no encontrada' });
+        }
 //ENVIAR ERROR DESDE LA APP MOVIL!!!
 //COMPROBAR SI HAY 4 PERSONAS EN ELLA
 if(mesa.clientes.length>=4) return res.status(500).json({ error: 'Mesa ocupada'});
@@ -123,14 +127,18 @@ const numeroCliente = mesa.clientes.length + 1;
     mesa.estado = 'ocupada';
     await mesa.save()
 //AWAIT EN LOS SAVE
-    const mesaActualizada = await Mesa.findById(mesaId).populate('clientes');
-    res.json({
-      success: true,
-      cliente: clienteGuardado,
-      mesa: mesaActualizada
-    });
+    const clientePopulado = await Cliente.findById(clienteGuardado._id).populate('mesaId');
+
+        res.json({
+          success: true,
+          cliente: clientePopulado,
+          clienteId: clienteGuardado._id.toString(), // Add this for easy access
+          mesa: mesa
+        });
+
       } catch (error) {
-        res.status(500).json({ error: 'Error al añadir cliente' });
+        console.error('Error al crear cliente:', error);
+        res.status(500).json({ error: 'Error interno del servidor al crear cliente' });
       }
     });
 
