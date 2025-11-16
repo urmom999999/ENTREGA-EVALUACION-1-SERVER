@@ -5,9 +5,12 @@ const cors = require('cors');
 const app = express();
 app.use(cors());
 app.use(express.json());
-
+//WHITELIST DE LA IP IMPORTANTE
+//https://cloud.mongodb.com/v2/69137395e3f68d155598e5c0#/security/network/accessList
 //PONER LOS catch (error) CORRECTAMENTE
-
+// node server.js
+// http://localhost:5000/pedidos
+// http://localhost:5000/mesas
 
 //CORRECTA
 mongoose.connect('mongodb+srv://alvarod_db_user:djB9u4FbJXd4wdLI@clusterrestaurante.eef3ovc.mongodb.net/restaurante?appName=ClusterRestaurante')
@@ -99,7 +102,7 @@ app.post('/clientes', async (req, res) => {
   try {
     const { mesaId } = req.body;
 
-const mesa = await Mesa.findById(mesaId);
+    const mesa = await Mesa.findById(mesaId);
     if (!mesa) return res.status(404).json({ error: 'Error con la mesa' });
 //ENVIAR ERROR DESDE LA APP MOVIL!!!
 //COMPROBAR SI HAY 4 PERSONAS EN ELLA
@@ -119,10 +122,17 @@ const numeroCliente = mesa.clientes.length + 1;
     mesa.clientes.push(clienteGuardado._id);
     mesa.estado = 'ocupada';
     await mesa.save()
-    } catch (error) {
-        res.status(500).json({ error: 'Error al añadir cliente' });
-      }});
 //AWAIT EN LOS SAVE
+    const mesaActualizada = await Mesa.findById(mesaId).populate('clientes');
+    res.json({
+      success: true,
+      cliente: clienteGuardado,
+      mesa: mesaActualizada
+    });
+      } catch (error) {
+        res.status(500).json({ error: 'Error al añadir cliente' });
+      }
+    });
 
 
 //AGREGAR PLATOS
@@ -144,7 +154,7 @@ const cliente = await Cliente.findById(req.params.id);
       });
 }
 
-//Buscar otro metodo
+//Otro metodo, error
 cliente.totalPedidos = cliente.pedidos.reduce((total, pedido) => {
       return total + (pedido.precio * pedido.cantidad);
     }, 0);
@@ -156,16 +166,43 @@ cliente.totalPedidos = cliente.pedidos.reduce((total, pedido) => {
       }});
 
 //ELIMINAR PLATO
+app.delete('/clientes/:clienteId/pedidos/:pedidoId', async (req, res) => {
+  try {
+    const cliente = await Cliente.findById(req.params.clienteId);
+    if (!cliente) {
+      return res.status(404).json({ error: 'Cliente no encontrado' });
+    }
+
+    cliente.pedidos = cliente.pedidos.filter(pedido => pedido._id.toString() !== req.params.pedidoId);
 
 //ACTUALIZAR TOTAL
+    cliente.totalPedidos = cliente.pedidos.reduce((total, pedido) => {
+      return total + (pedido.precio * pedido.cantidad);
+    }, 0);
 
-//ESTADO ESPERANDO AL PAGAR
+    await cliente.save();
+    const clienteActualizado = await Cliente.findById(req.params.clienteId).populate('pedidos.plato');
+    res.json(clienteActualizado);
+  } catch (error) {
+    res.status(500).json({ error: 'Error eliminar pedido' });
+  }
+});
 
-//CAMBIAR A SERVIDO
+//ACTUALIZAR ESTADO CLIENTE
+app.put('/clientes/:id/estado', async (req, res) => {
+  try {
+    const { estado } = req.body;
+    const cliente = await Cliente.findByIdAndUpdate(
+      req.params.id,
+      { estado },
+      { new: true }
+    ).populate('pedidos.plato');
 
-//REINICIARTODO
-
-
+    res.json(cliente);
+  } catch (error) {
+    res.status(500).json({ error: 'Error actualizar estado' });
+  }
+});
 
 
 
@@ -174,8 +211,8 @@ app.put('/mesas/:id/liberar', async (req, res) => {
   try {
     const mesa = await Mesa.findById(req.params.id);
 
-    //mesa eliminar
-    for (const clienteId of mesa.clientes) {
+  //mesa eliminar
+for (const clienteId of mesa.clientes) {
       await Cliente.findByIdAndDelete(clienteId);
     }
 
@@ -200,6 +237,28 @@ app.get('/', (req, res) => {
     }
   });
 });
+/*
+//BORRADO CLIENTE
+app.delete('/clientes/:id', async (req, res) => {
+  try {
+    const cliente = await Cliente.findById(req.params.id);
+    if (!cliente) {
+      return res.status(404).json({ error: 'Cliente no encontrado' });
+    }
+    const mesa = await Mesa.findById(cliente.mesaId);
+    if (mesa) {
+      mesa.clientes = mesa.clientes.filter(clienteId => clienteId.toString() !== req.params.id);
+      //actualizar estado mesa
+      if (mesa.clientes.length === 0) {
+        mesa.estado = 'libre';
+      }
+      await mesa.save();
+    }
+    await Cliente.findByIdAndDelete(req.params.id);
+  } catch (error) {
+    res.status(500).json({ error: 'Error eliminar cliente' });
+  }
+});*/
 
 //http://localhost:5000
 const PORT = 5000;
