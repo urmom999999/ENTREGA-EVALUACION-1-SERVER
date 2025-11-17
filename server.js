@@ -7,35 +7,36 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Crear servidor HTTP para Express y WebSocket
+//CREAR SERVIDOR
 const server = http.createServer(app);
 
-// WebSocket Server
+
+//WEBSOCKET PARA ADMINSITRACIÓN
 const WebSocket = require('ws');
 const wss = new WebSocket.Server({
   server: server,
 });
 
-// Almacenar conexiones WebSocket
+//ALMACENAR CONEXIONES
 const wsConnections = {
-  android: new Map(), // key: clienteId, value: WebSocket
-  admin: new Set()    // conexiones de administración
+  android: new Map(),
+  admin: new Set()
 };
-
-// Configuración WebSocket
+//WEBSOCKET CONFIGURACIÓN
 wss.on('connection', function connection(ws, request) {
   console.log('Cliente conectado WebSocket');
 
-  // Parsear URL para obtener parámetros
+        //Obtener datos mediante url, no fucniona
   const url = new URL(request.url, `http://${request.headers.host}`);
   const clientType = url.searchParams.get('type');
   const clientId = url.searchParams.get('clientId');
 
   console.log(`Tipo: ${clientType}, ID: ${clientId}`);
-
+//ANDROID CLIENTE
   if (clientType === 'android' && clientId) {
-    // Cliente Android (PayActivity)
     wsConnections.android.set(clientId, ws);
+
+
 
     ws.on('close', () => {
       wsConnections.android.delete(clientId);
@@ -43,7 +44,7 @@ wss.on('connection', function connection(ws, request) {
     });
 
   } else if (clientType === 'admin') {
-    // Cliente de administración
+//ADMINISTRACION
     wsConnections.admin.add(ws);
 
     ws.on('close', () => {
@@ -60,6 +61,7 @@ wss.on('connection', function connection(ws, request) {
       // Manejar diferentes tipos de mensajes
       handleWebSocketMessage(ws, messageData, clientType, clientId);
 
+
     } catch (error) {
       console.error('Error procesando mensaje WebSocket:', error);
     }
@@ -69,16 +71,15 @@ wss.on('connection', function connection(ws, request) {
     console.error('Error WebSocket:', err);
   });
 });
-
-// Función para manejar mensajes WebSocket
+// CONECTAR DE NUEVO!!!!
+//Websocket mensajes
 function handleWebSocketMessage(ws, data, clientType, clientId) {
   switch (data.type) {
     case 'DISMISS_OVERLAY':
-      // Cuando admin envía dismiss, buscar el Android client correspondiente
+//encontrar cliente
       if (clientType === 'admin' && data.targetClientId) {
         const androidWs = wsConnections.android.get(data.targetClientId);
         if (androidWs && androidWs.readyState === WebSocket.OPEN) {
-          // Enviar mensaje más explícito
           const dismissMessage = {
             type: 'DISMISS_OVERLAY',
             mesaId: data.mesaId,
@@ -87,10 +88,11 @@ function handleWebSocketMessage(ws, data, clientType, clientId) {
             message: 'Pedido servido - Puede volver al menú principal'
           };
 
+
           androidWs.send(JSON.stringify(dismissMessage));
           console.log(`✓ DISMISS_OVERLAY enviado a cliente: ${data.targetClientId}`);
 
-          // Enviar confirmación al admin
+          //CONFIRMACION
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({
               type: 'CONFIRMATION',
@@ -100,7 +102,7 @@ function handleWebSocketMessage(ws, data, clientType, clientId) {
           }
         } else {
           console.log(`✗ Cliente Android ${data.targetClientId} no encontrado o desconectado`);
-          // Notificar al admin que el cliente no está conectado
+//NOTIFICAR ERROR
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({
               type: 'ERROR',
@@ -110,9 +112,9 @@ function handleWebSocketMessage(ws, data, clientType, clientId) {
         }
       }
       break;
-
+//Mantener conexión
     case 'PING':
-      // Para mantener la conexión activa
+
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'PONG', timestamp: new Date().toISOString() }));
       }
@@ -123,14 +125,14 @@ function handleWebSocketMessage(ws, data, clientType, clientId) {
   }
 }
 
-// Heartbeat para mantener conexiones activas
+//Mantener conexion
 setInterval(() => {
   const message = JSON.stringify({
     type: 'PING',
     timestamp: new Date().toISOString()
   });
 
-  // Limpiar conexiones Android muertas
+        //LIMPIAR CONEXION
   wsConnections.android.forEach((ws, clientId) => {
     if (ws.readyState !== WebSocket.OPEN) {
       wsConnections.android.delete(clientId);
@@ -139,7 +141,6 @@ setInterval(() => {
     }
   });
 
-  // Limpiar conexiones Admin muertas
   wsConnections.admin.forEach(ws => {
     if (ws.readyState !== WebSocket.OPEN) {
       wsConnections.admin.delete(ws);
@@ -147,9 +148,10 @@ setInterval(() => {
       ws.send(message);
     }
   });
-}, 30000); // Cada 30 segundos
+}, 30000);
 
-// Función auxiliar para enviar mensajes a clientes Android
+//test
+//Comprbar si esta funcionando esta o la otra
 function sendToAndroidClient(clientId, message) {
   const androidWs = wsConnections.android.get(clientId);
   if (androidWs && androidWs.readyState === WebSocket.OPEN) {
@@ -159,7 +161,6 @@ function sendToAndroidClient(clientId, message) {
   return false;
 }
 
-// Función auxiliar para broadcast a admins
 function broadcastToAdmins(message) {
   let count = 0;
   wsConnections.admin.forEach(ws => {
@@ -171,12 +172,11 @@ function broadcastToAdmins(message) {
   return count;
 }
 
-// Conexión a MongoDB (tu código existente)
+//CONEXION MONGO
 mongoose.connect('mongodb+srv://alvarod_db_user:djB9u4FbJXd4wdLI@clusterrestaurante.eef3ovc.mongodb.net/restaurante?appName=ClusterRestaurante')
   .then(() => console.log('Conectado a MongoDB Atlas'))
   .catch(err => console.error('Error de conexión:', err));
 
-// Esquemas y modelos (tu código existente)
 const pedidoSchema = new mongoose.Schema({
   nombre: String,
   precio: Number
@@ -213,9 +213,9 @@ const Mesa = mongoose.model('Mesa', mesaSchema);
 const Pedido = mongoose.model('Pedido', pedidoSchema);
 const Cliente = mongoose.model('Cliente', clienteSchema);
 
-// ========== RUTAS EXISTENTES (modificadas para integrar WebSocket) ==========
 
-// TODAS LAS MESAS
+
+//TODAS LAS MESAS
 app.get('/mesas', async (req, res) => {
   try {
     const mesas = await Mesa.find().populate('clientes');
@@ -224,7 +224,7 @@ app.get('/mesas', async (req, res) => {
     res.status(500).json({ error: 'Error mesas' });
   }
 });
-//MESA ID
+// MESA ID
 app.get('/mesas/:id', async (req, res) => {
   try {
     const mesa = await Mesa.findById(req.params.id).populate('clientes');
@@ -237,7 +237,7 @@ app.get('/mesas/:id', async (req, res) => {
   }
 });
 
-// TODOS LOS PEDIDOS
+//TODOS LOS PEDIDOS
 app.get('/pedidos', async (req, res) => {
   try {
     const pedidos = await Pedido.find();
@@ -247,7 +247,7 @@ app.get('/pedidos', async (req, res) => {
   }
 });
 
-// TODOS LOS CLIENTES
+//TODOS LOS CLIENTES
 app.get('/clientes', async (req, res) => {
   try {
     const clientes = await Cliente.find().populate('mesaId').populate('pedidos.plato');
@@ -257,7 +257,7 @@ app.get('/clientes', async (req, res) => {
   }
 });
 
-// CLIENTE EN ESPECIFICO PARA FACTURA
+//CLIENTE EN ESPECIFICO PARA FACTURA
 app.get('/clientes/:id', async (req, res) => {
   try {
     const cliente = await Cliente.findById(req.params.id).populate('pedidos.plato');
@@ -301,7 +301,7 @@ app.put('/clientes/:id', async (req, res) => {
             return res.status(404).json({ error: 'Cliente no encontrado' });
         }
 
-        // Actualizar solo los campos proporcionados
+        //actualizar todo
         if (pedidos !== undefined) cliente.pedidos = pedidos;
         if (totalPedidos !== undefined) cliente.totalPedidos = totalPedidos;
 
@@ -316,7 +316,7 @@ app.put('/clientes/:id', async (req, res) => {
     }
 });
 
-// CREACION DE NUEVO CLIENTE
+    //CREACION DE NUEVO CLIENTE
 app.post('/clientes', async (req, res) => {
   try {
     const { mesaId } = req.body;
@@ -349,7 +349,7 @@ app.post('/clientes', async (req, res) => {
 
     const clientePopulado = await Cliente.findById(clienteGuardado._id).populate('mesaId');
 
-    // Notificar a los admins sobre nuevo cliente
+//notificacion admin
     broadcastToAdmins({
       type: 'NUEVO_CLIENTE',
       mesaId: mesaId,
@@ -371,7 +371,7 @@ app.post('/clientes', async (req, res) => {
   }
 });
 
-// AGREGAR PLATOS
+//AGREGAR PLATOS
 app.post('/clientes/:id/pedidos', async (req, res) => {
   try {
     const { platoId, cantidad = 1 } = req.body;
@@ -405,7 +405,6 @@ app.post('/clientes/:id/pedidos', async (req, res) => {
 
     const clienteActualizado = await Cliente.findById(req.params.id).populate('pedidos.plato');
 
-    // Notificar a los admins sobre nuevo pedido
     broadcastToAdmins({
       type: 'NUEVO_PEDIDO',
       clienteId: req.params.id,
@@ -442,7 +441,7 @@ app.delete('/clientes/:clienteId/pedidos/:pedidoId', async (req, res) => {
   }
 });
 
-// ACTUALIZAR ESTADO CLIENTE (MODIFICADA PARA WEB SOCKET)
+//ACTUALIZAR ESTADO CLIENTE WEBSOCKET
 app.put('/clientes/:id/estado', async (req, res) => {
   try {
     const { estado } = req.body;
@@ -454,11 +453,10 @@ app.put('/clientes/:id/estado', async (req, res) => {
   if (cliente.mesaId) {
       const mesa = await Mesa.findById(cliente.mesaId);
       if (mesa) {
-        // Verificar el estado de todos los clientes de la mesa
+        //verificar
         const todosClientes = await Cliente.find({ mesaId: cliente.mesaId });
 
         if (estado === 'servido') {
-          // Si TODOS los clientes están servidos, cambiar estado de la mesa
           const todosServidos = todosClientes.every(c => c.estado === 'servido');
           if (todosServidos) {
             mesa.estado = 'servido';
@@ -466,7 +464,6 @@ app.put('/clientes/:id/estado', async (req, res) => {
             console.log(`Mesa ${mesa.numero} cambiada a estado: servido`);
           }
         } else if (estado === 'esperando') {
-          // Si algún cliente cambia a esperando, la mesa también
           mesa.estado = 'esperando';
           await mesa.save();
           console.log(`Mesa ${mesa.numero} cambiada a estado: esperando`);
@@ -506,7 +503,7 @@ app.put('/clientes/:id/limpiars', async (req, res) => {
        return res.status(404).json({ error: 'Cliente no encontrado' });
      }
 
-     // Limpiar solo pedidos y total, mantener el estado
+//Mantener estado
      cliente.pedidos = [];
      cliente.totalPedidos = 0;
      await cliente.save();
@@ -533,12 +530,11 @@ app.put('/mesas/:id/estado', async (req, res) => {
     res.status(500).json({ error: 'Error actualizar estado mesa' });
   }
 });
-// LIBERAR MESA (MODIFICADA PARA WEB SOCKET)
+//liberar mesa socket
 app.put('/mesas/:id/liberar', async (req, res) => {
   try {
     const mesa = await Mesa.findById(req.params.id);
 
-    // Notificar a clientes Android antes de eliminarlos
     for (const clienteId of mesa.clientes) {
       sendToAndroidClient(clienteId.toString(), {
         type: 'MESA_LIBERADA',
@@ -551,7 +547,6 @@ app.put('/mesas/:id/liberar', async (req, res) => {
     mesa.estado = 'libre';
     await mesa.save();
 
-    // Notificar a los admins
     broadcastToAdmins({
       type: 'MESA_LIBERADA',
       mesaId: req.params.id,
@@ -565,7 +560,6 @@ app.put('/mesas/:id/liberar', async (req, res) => {
   }
 });
 
-// Ruta principal
 app.get('/', (req, res) => {
   res.json({
     rutas: {
@@ -580,14 +574,14 @@ app.get('/', (req, res) => {
   });
 });
 
-// Iniciar servidor
+//INICAR SERVIDOR ==================== IP ADECUADA??
 const PORT = 5000;
 server.listen(PORT, () => {
   console.log(`Servidor Express corriendo en http://localhost:${PORT}`);
   console.log(`Servidor WebSocket corriendo en ws://localhost:${PORT}`);
 });
 
-// Manejo de errores no capturados
+//ERROES
 process.on('unhandledRejection', (err) => {
   console.error('Error no manejado:', err);
 });
