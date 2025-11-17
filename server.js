@@ -204,7 +204,7 @@ const mesaSchema = new mongoose.Schema({
   clientes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Cliente' }],
   estado: {
     type: String,
-    enum: ['libre', 'ocupada', 'esperando', 'pedido-servido'],
+    enum: ['libre', 'ocupada', 'esperando','pidiendo', 'servido'],
     default: 'libre'
   }
 }, { collection: 'mesas' });
