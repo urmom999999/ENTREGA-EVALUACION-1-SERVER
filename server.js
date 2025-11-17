@@ -78,19 +78,33 @@ function handleWebSocketMessage(ws, data, clientType, clientId) {
       if (clientType === 'admin' && data.targetClientId) {
         const androidWs = wsConnections.android.get(data.targetClientId);
         if (androidWs && androidWs.readyState === WebSocket.OPEN) {
-          androidWs.send(JSON.stringify({
+          // Enviar mensaje más explícito
+          const dismissMessage = {
             type: 'DISMISS_OVERLAY',
             mesaId: data.mesaId,
-            timestamp: new Date().toISOString()
-          }));
-          console.log(`Mensaje DISMISS_OVERLAY enviado a cliente: ${data.targetClientId}`);
+            action: 'close_overlay',
+            timestamp: new Date().toISOString(),
+            message: 'Pedido servido - Puede volver al menú principal'
+          };
+
+          androidWs.send(JSON.stringify(dismissMessage));
+          console.log(`✓ DISMISS_OVERLAY enviado a cliente: ${data.targetClientId}`);
+
+          // Enviar confirmación al admin
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({
+              type: 'CONFIRMATION',
+              message: `Mensaje enviado a cliente ${data.targetClientId}`,
+              timestamp: new Date().toISOString()
+            }));
+          }
         } else {
-          console.log(`Cliente Android ${data.targetClientId} no encontrado o desconectado`);
+          console.log(`✗ Cliente Android ${data.targetClientId} no encontrado o desconectado`);
           // Notificar al admin que el cliente no está conectado
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({
               type: 'ERROR',
-              message: `Cliente ${data.targetClientId} no conectado`
+              message: `Cliente ${data.targetClientId} no conectado - No se pudo cerrar overlay`
             }));
           }
         }
@@ -277,6 +291,30 @@ app.get('/clientes/:id', async (req, res) => {
     res.status(500).json({ error: 'Error interno del servidor' });
   }
 });
+// ACTUALIZAR CLIENTE COMPLETO (para compatibilidad con Java)
+app.put('/clientes/:id', async (req, res) => {
+    try {
+        const { pedidos, totalPedidos } = req.body;
+        const cliente = await Cliente.findById(req.params.id);
+
+        if (!cliente) {
+            return res.status(404).json({ error: 'Cliente no encontrado' });
+        }
+
+        // Actualizar solo los campos proporcionados
+        if (pedidos !== undefined) cliente.pedidos = pedidos;
+        if (totalPedidos !== undefined) cliente.totalPedidos = totalPedidos;
+
+        await cliente.save();
+
+        const clienteActualizado = await Cliente.findById(req.params.id).populate('pedidos.plato');
+        res.json(clienteActualizado);
+
+    } catch (error) {
+        console.error('Error actualizando cliente:', error);
+        res.status(500).json({ error: 'Error interno del servidor' });
+    }
+});
 
 // CREACION DE NUEVO CLIENTE
 app.post('/clientes', async (req, res) => {
@@ -325,7 +363,8 @@ app.post('/clientes', async (req, res) => {
       clienteId: clienteGuardado._id.toString(),
       mesa: mesa
     });
-
+ mesa.estado = 'ocupada';
+    await mesa.save();
   } catch (error) {
     console.error('Error al crear cliente:', error);
     res.status(500).json({ error: 'Error interno del servidor al crear cliente' });
@@ -412,6 +451,28 @@ app.put('/clientes/:id/estado', async (req, res) => {
       { estado },
       { new: true }
     ).populate('pedidos.plato');
+  if (cliente.mesaId) {
+      const mesa = await Mesa.findById(cliente.mesaId);
+      if (mesa) {
+        // Verificar el estado de todos los clientes de la mesa
+        const todosClientes = await Cliente.find({ mesaId: cliente.mesaId });
+
+        if (estado === 'servido') {
+          // Si TODOS los clientes están servidos, cambiar estado de la mesa
+          const todosServidos = todosClientes.every(c => c.estado === 'servido');
+          if (todosServidos) {
+            mesa.estado = 'servido';
+            await mesa.save();
+            console.log(`Mesa ${mesa.numero} cambiada a estado: servido`);
+          }
+        } else if (estado === 'esperando') {
+          // Si algún cliente cambia a esperando, la mesa también
+          mesa.estado = 'esperando-pedido';
+          await mesa.save();
+          console.log(`Mesa ${mesa.numero} cambiada a estado: esperando-pedido`);
+        }
+      }
+    }
 
     // Notificar al cliente Android si el estado es "servido"
     if (estado === 'servido') {
@@ -420,11 +481,10 @@ app.put('/clientes/:id/estado', async (req, res) => {
         estado: 'servido',
         timestamp: new Date().toISOString()
       });
-
       console.log(`Notificación servido enviada a cliente ${req.params.id}: ${messageSent}`);
     }
 
-    // Notificar a los admins sobre cambio de estado
+    // Notificar a los admins
     broadcastToAdmins({
       type: 'ESTADO_CAMBIADO',
       clienteId: req.params.id,
@@ -437,6 +497,42 @@ app.put('/clientes/:id/estado', async (req, res) => {
   }
 });
 
+
+//LIMPIAR ARRAY PEDIDOS Y TOTAL
+app.put('/clientes/:id/limpiar-pedidos', async (req, res) => {
+   try {
+     const cliente = await Cliente.findById(req.params.id);
+     if (!cliente) {
+       return res.status(404).json({ error: 'Cliente no encontrado' });
+     }
+
+     // Limpiar solo pedidos y total, mantener el estado
+     cliente.pedidos = [];
+     cliente.totalPedidos = 0;
+     await cliente.save();
+
+     console.log(`Pedidos limpiados para cliente: ${req.params.id}`);
+     res.json({ success: true, message: 'Pedidos limpiados' });
+   } catch (error) {
+     console.error('Error limpiando pedidos:', error);
+     res.status(500).json({ error: 'Error limpiando pedidos' });
+   }
+ });
+//ACTUALIZAR ESTADO PARA COLOR   QUITAR?
+app.put('/mesas/:id/estado', async (req, res) => {
+  try {
+    const { estado } = req.body;
+    const mesa = await Mesa.findByIdAndUpdate(
+      req.params.id,
+      { estado },
+      { new: true }
+    ).populate('clientes');
+
+    res.json(mesa);
+  } catch (error) {
+    res.status(500).json({ error: 'Error actualizar estado mesa' });
+  }
+});
 // LIBERAR MESA (MODIFICADA PARA WEB SOCKET)
 app.put('/mesas/:id/liberar', async (req, res) => {
   try {
@@ -488,7 +584,7 @@ app.get('/', (req, res) => {
 const PORT = 5000;
 server.listen(PORT, () => {
   console.log(`Servidor Express corriendo en http://localhost:${PORT}`);
-  console.log(`Servidor WebSocket corriendo en ws://localhost:8080`);
+  console.log(`Servidor WebSocket corriendo en ws://localhost:${PORT}`);
 });
 
 // Manejo de errores no capturados
