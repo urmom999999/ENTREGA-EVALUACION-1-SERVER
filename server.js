@@ -204,7 +204,7 @@ const mesaSchema = new mongoose.Schema({
   clientes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Cliente' }],
   estado: {
     type: String,
-    enum: ['libre', 'ocupada', 'esperando-pedido', 'pedido-servido'],
+    enum: ['libre', 'ocupada', 'esperando', 'pedido-servido'],
     default: 'libre'
   }
 }, { collection: 'mesas' });
@@ -467,9 +467,9 @@ app.put('/clientes/:id/estado', async (req, res) => {
           }
         } else if (estado === 'esperando') {
           // Si algún cliente cambia a esperando, la mesa también
-          mesa.estado = 'esperando-pedido';
+          mesa.estado = 'esperando';
           await mesa.save();
-          console.log(`Mesa ${mesa.numero} cambiada a estado: esperando-pedido`);
+          console.log(`Mesa ${mesa.numero} cambiada a estado: esperando`);
         }
       }
     }
@@ -499,7 +499,7 @@ app.put('/clientes/:id/estado', async (req, res) => {
 
 
 //LIMPIAR ARRAY PEDIDOS Y TOTAL
-app.put('/clientes/:id/limpiar-pedidos', async (req, res) => {
+app.put('/clientes/:id/limpiars', async (req, res) => {
    try {
      const cliente = await Cliente.findById(req.params.id);
      if (!cliente) {
